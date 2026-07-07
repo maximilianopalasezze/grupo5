@@ -1,248 +1,185 @@
-# Minimarket Plus – Semana 6: Seguridad, DTOs y Pruebas Unitarias
+# Minimarket Plus – Documentación con OpenAPI
 
-Backend desarrollado con Spring Boot para aplicar autenticación, autorización por roles, DTOs y pruebas automatizadas en las áreas críticas del sistema Minimarket Plus.
+Backend académico desarrollado con Spring Boot para la gestión de productos, carritos, categorías, inventario, ventas y usuarios.
 
-## Objetivo del proyecto
-
-El objetivo de esta implementación es proteger las operaciones sensibles del backend y comprobar su correcto funcionamiento mediante pruebas unitarias y pruebas de seguridad.
-
-Las áreas trabajadas son:
-
-* Gestión de productos.
-* Movimientos de inventario.
-* Registro de ventas.
-* Administración de usuarios.
-* Autenticación y protección de credenciales.
+Esta versión incorpora documentación técnica basada en OpenAPI 3 mediante `springdoc-openapi`, junto con Swagger UI para explorar y probar los endpoints REST de forma interactiva.
 
 ## Tecnologías utilizadas
 
-* Java 17
-* Spring Boot 3.4.1
-* Spring Security
-* Spring Data JPA
-* Maven
-* JUnit 5
-* Mockito
-* Spring Security Test
-* MockMvc
-* H2 Database
-* JaCoCo
-* BCrypt
+- Java 17
+- Spring Boot 3.4.1
+- Spring Web
+- Spring Data JPA
+- Spring Security
+- H2 Database
+- springdoc-openapi 2.8.14
+- Swagger UI
+- Maven
 
-## Seguridad implementada
+## Ejecución local
 
-La autenticación se realiza mediante HTTP Basic Authentication y las contraseñas se codifican con BCrypt antes de almacenarse.
+### Requisitos previos
 
-Los roles considerados por el sistema son:
+- Java 17 instalado y configurado.
+- Postman opcional, para validar la especificación OpenAPI externamente.
 
-* `ADMIN`
-* `CAJERO`
-* `CLIENTE`
+### Windows PowerShell
 
-Los usuarios no autenticados reciben código HTTP `401 Unauthorized`.
-
-Los usuarios autenticados que no poseen el permiso requerido reciben código HTTP `403 Forbidden`.
-
-## Roles y permisos
-
-| Recurso              | Operación                                | Rol autorizado                                  |
-| -------------------- | ---------------------------------------- | ----------------------------------------------- |
-| `/api/productos/**`  | Crear, actualizar y eliminar productos   | `ADMIN`                                         |
-| `/api/productos/**`  | Consultar productos                      | Usuarios autenticados según reglas de seguridad |
-| `/api/inventario/**` | Registrar, editar o eliminar movimientos | `ADMIN`                                         |
-| `/api/inventario/**` | Consultar movimientos                    | Usuarios autorizados                            |
-| `/api/ventas/**`     | Generar ventas                           | `CAJERO`                                        |
-| `/api/ventas/**`     | Consultar ventas                         | Usuarios autorizados                            |
-| `/api/usuarios/**`   | Gestionar usuarios                       | `ADMIN`                                         |
-
-## Implementación de DTOs
-
-Como mejora de arquitectura, el módulo de Producto utiliza DTOs para evitar que el controlador exponga o reciba directamente la entidad `Producto`.
-
-Se implementaron los siguientes DTOs:
-
-| DTO                   | Propósito                                                                                  |
-| --------------------- | ------------------------------------------------------------------------------------------ |
-| `ProductoRequestDTO`  | Representa los datos recibidos al crear o actualizar un producto.                          |
-| `ProductoResponseDTO` | Representa los datos que el backend devuelve al consultar, crear o actualizar un producto. |
-
-`ProductoRequestDTO` recibe:
-
-* Nombre.
-* Precio.
-* Stock.
-* Identificador de categoría.
-
-`ProductoResponseDTO` entrega:
-
-* Identificador del producto.
-* Nombre.
-* Precio.
-* Stock.
-* Identificador de categoría.
-* Nombre de categoría.
-
-Este enfoque reduce el acoplamiento entre la API y las entidades de persistencia, además de permitir controlar qué información entra y sale del sistema.
-
-## Validaciones de negocio
-
-### Producto
-
-* Solo un administrador puede crear, modificar o eliminar productos.
-* Se valida la categoría indicada antes de guardar o actualizar un producto.
-* Se prueban listado, búsqueda existente, búsqueda inexistente, guardado, eliminación y consulta por categoría.
-* El controlador utiliza `ProductoRequestDTO` y `ProductoResponseDTO`.
-
-### Inventario
-
-* Solo se permiten movimientos de tipo `ENTRADA` o `SALIDA`.
-* La cantidad del movimiento debe ser positiva.
-* Todo movimiento debe estar asociado a un producto.
-* Una salida no puede superar el stock disponible.
-* Las entradas aumentan el stock y las salidas lo disminuyen.
-
-### Venta
-
-* Solo un cajero puede generar ventas.
-* Una venta debe incluir al menos un detalle.
-* Cada detalle debe tener una cantidad positiva y un producto asociado.
-* Se valida que exista stock suficiente antes de confirmar la venta.
-* El stock se descuenta al registrar una venta válida.
-* Se conserva el precio vigente del producto en cada detalle.
-* Se valida el stock acumulado cuando un producto aparece más de una vez en una venta.
-
-### Usuario
-
-* Las contraseñas se codifican con BCrypt antes de persistirse.
-* No se permiten contraseñas vacías.
-* La contraseña no se expone en las respuestas JSON.
-* Se validan credenciales correctas, contraseñas incorrectas y usuarios inexistentes.
-
-## Pruebas implementadas
-
-La versión actual cuenta con **33 pruebas automatizadas**, ejecutadas correctamente mediante Maven.
-
-### Seguridad de endpoints
-
-* Producto: administrador autorizado; cliente y usuario no autenticado bloqueados.
-* Inventario: administrador autorizado; cajero y usuario no autenticado bloqueados.
-* Venta: cajero autorizado; cliente y usuario no autenticado bloqueados.
-
-### Lógica de Producto
-
-* Listado de productos.
-* Búsqueda de producto existente.
-* Búsqueda de producto inexistente.
-* Guardado de producto.
-* Eliminación de producto.
-* Búsqueda por categoría.
-
-### Lógica de Inventario
-
-* Registro de entrada y aumento de stock.
-* Registro de salida y reducción de stock.
-* Rechazo de salida por stock insuficiente.
-* Rechazo de tipo de movimiento inválido.
-
-### Lógica de Venta
-
-* Registro de venta válida.
-* Descuento de stock.
-* Conservación del precio vigente.
-* Rechazo de venta sin detalles.
-* Rechazo cuando la cantidad acumulada supera el stock disponible.
-
-### Autenticación y Usuario
-
-* Credenciales válidas.
-* Contraseña inválida.
-* Usuario inexistente.
-* Conversión de roles con prefijo `ROLE_`.
-* Codificación BCrypt.
-* Rechazo de contraseña vacía.
-
-## Ejecución de pruebas
-
-Ubícate en la raíz del proyecto y ejecuta:
-
-```bash
-mvn clean test
-```
-
-En Windows también puedes utilizar Maven Wrapper:
+Abre una terminal en la carpeta raíz del proyecto, donde se encuentran `pom.xml`, `src` y `mvnw.cmd`.
 
 ```powershell
 .\mvnw.cmd clean test
+.\mvnw.cmd spring-boot:run
 ```
 
-La ejecución final validada entrega:
+### Windows CMD
+
+```bat
+mvnw.cmd clean test
+mvnw.cmd spring-boot:run
+```
+
+### Linux o macOS
+
+```bash
+./mvnw clean test
+./mvnw spring-boot:run
+```
+
+La aplicación se inicia en:
 
 ```text
-Tests run: 33, Failures: 0, Errors: 0, Skipped: 0
-BUILD SUCCESS
+http://localhost:8080
 ```
 
-## Reportes generados
+## Documentación de la API
 
-Después de ejecutar las pruebas se generan los siguientes reportes:
+| Recurso | Dirección |
+|---|---|
+| Swagger UI | `http://localhost:8080/swagger-ui.html` |
+| Swagger UI alternativa | `http://localhost:8080/swagger-ui/index.html` |
+| Documento OpenAPI JSON | `http://localhost:8080/v3/api-docs` |
+| Consola H2 | `http://localhost:8080/h2-console` |
+
+Los recursos **Productos** y **Carrito** fueron documentados en detalle mediante anotaciones OpenAPI, incluyendo:
+
+- Operaciones CRUD.
+- Descripciones funcionales.
+- Parámetros de ruta.
+- Ejemplos de cuerpos JSON.
+- Respuestas exitosas.
+- Respuestas de error `401` y `404`.
+- Esquemas reutilizables para solicitudes, respuestas y errores.
+
+Los demás controladores pueden aparecer en Swagger UI debido a la generación automática de Springdoc. La documentación manual detallada se enfocó en Productos y Carrito, según los requerimientos de la actividad.
+
+## Autenticación para pruebas locales
+
+Los endpoints de negocio utilizan autenticación HTTP Basic.
+
+Para realizar pruebas desde Swagger UI o Postman, utiliza:
 
 ```text
-target/surefire-reports/
+Usuario: swaggeradmin
+Contraseña: Swagger123!
 ```
 
-Contiene los resultados XML de las pruebas ejecutadas.
+En Swagger UI:
+
+1. Ingresa a `http://localhost:8080/swagger-ui.html`.
+2. Presiona el botón **Authorize**.
+3. Selecciona `basicAuth`.
+4. Ingresa las credenciales indicadas.
+5. Ejecuta los endpoints disponibles.
+
+> Estas credenciales fueron incorporadas únicamente para pruebas académicas locales y no representan una configuración válida para un ambiente productivo.
+
+## Flujo sugerido de validación
+
+1. Ejecutar `GET /api/categorias/1` para confirmar la categoría inicial disponible.
+2. Ejecutar `GET /api/usuarios/1` para verificar el usuario de pruebas.
+3. Crear un producto mediante `POST /api/productos`.
+4. Crear un ítem de carrito mediante `POST /api/carrito`.
+5. Consultar los ítems creados mediante `GET /api/carrito`.
+6. Validar una respuesta de error utilizando un identificador inexistente, por ejemplo `GET /api/productos/999`.
+
+Ejemplo para crear un producto:
+
+```json
+{
+  "nombre": "Agua mineral 1.5 L",
+  "precio": 1290,
+  "stock": 35,
+  "categoriaId": 1
+}
+```
+
+Ejemplo para agregar un producto al carrito:
+
+```json
+{
+  "usuarioId": 1,
+  "productoId": 1,
+  "cantidad": 2
+}
+```
+
+> El valor de `productoId` debe reemplazarse por el identificador real devuelto al crear el producto.
+
+## Exportación OpenAPI e importación en Postman
+
+Con la aplicación en ejecución, la especificación OpenAPI se encuentra disponible en:
 
 ```text
-target/site/jacoco/index.html
+http://localhost:8080/v3/api-docs
 ```
 
-Contiene el reporte visual HTML de cobertura generado por JaCoCo.
+El archivo JSON exportado se incluye en el proyecto en:
 
 ```text
-target/site/jacoco/jacoco.xml
+docs/openapi-minimarket-plus.json
 ```
 
-Contiene el reporte XML de cobertura.
+Para importarlo en Postman:
 
-## Estructura relevante
+1. Abrir Postman.
+2. Seleccionar **Import**.
+3. Importar el archivo `docs/openapi-minimarket-plus.json` o usar la URL `http://localhost:8080/v3/api-docs`.
+4. Seleccionar la opción para crear una especificación OpenAPI y una colección de Postman.
+5. Configurar Basic Auth con las credenciales de prueba.
+6. Ejecutar `GET /api/carrito`.
+7. Confirmar una respuesta `200 OK`.
 
-```text
-src/
-├── main/
-│   ├── java/
-│   │   └── com/minimarket/
-│   │       ├── controller/
-│   │       ├── dto/
-│   │       │   ├── ProductoRequestDTO.java
-│   │       │   └── ProductoResponseDTO.java
-│   │       ├── entity/
-│   │       ├── repository/
-│   │       ├── security/
-│   │       └── service/
-│   └── resources/
-│       └── application.properties
-│
-└── test/
-    └── java/
-        └── com/minimarket/
-            ├── controller/
-            ├── security/
-            └── service/impl/
+## Pruebas automatizadas
+
+### Windows PowerShell
+
+```powershell
+.\mvnw.cmd test
 ```
 
-## Mejoras futuras
+### Windows CMD
 
-* Incorporar DTOs para Inventario, Venta y Usuario.
-* Agregar validaciones específicas de precio, stock y campos obligatorios mediante Bean Validation.
-* Crear pruebas de integración con usuarios y roles persistidos en H2.
-* Incorporar auditoría de movimientos de inventario y ventas.
-* Configurar GitHub Actions para ejecutar `mvn clean test` automáticamente ante cada push o pull request.
-* Implementar JWT solo cuando exista una clase encargada de emitir, validar y controlar la expiración de tokens.
-
-## Repositorio
-
-El código fuente, las pruebas y la documentación se encuentran publicados en:
-
-```text
-https://github.com/maximilianopalasezze/bimestre2backend
+```bat
+mvnw.cmd test
 ```
+
+### Linux o macOS
+
+```bash
+./mvnw test
+```
+
+## Evidencias de la actividad
+
+Las evidencias generadas para esta actividad incluyen:
+
+- Swagger UI con endpoints de Producto y Carrito documentados.
+- Autorización HTTP Basic desde Swagger UI.
+- Creación exitosa de un producto con `201 Created`.
+- Creación y actualización de un ítem de carrito.
+- Consulta individual y listado de ítems de carrito con `200 OK`.
+- Validación de respuesta `404 Not Found`.
+- Exportación del archivo JSON desde `/v3/api-docs`.
+- Importación de la especificación OpenAPI en Postman.
+- Prueba externa exitosa desde Postman.

@@ -2,7 +2,6 @@ package com.minimarket.entity;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import jakarta.persistence.*;
-
 import java.util.Set;
 
 @Entity
@@ -26,6 +25,7 @@ public class Usuario {
     )
     private Set<Rol> roles;
 
+    // Getters y Setters
     public Long getId() {
         return id;
     }

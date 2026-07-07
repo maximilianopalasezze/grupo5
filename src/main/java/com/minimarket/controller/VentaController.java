@@ -2,7 +2,7 @@ package com.minimarket.controller;
 
 import com.minimarket.entity.Venta;
 import com.minimarket.service.VentaService;
-import org.springframework.http.HttpStatus;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
@@ -12,11 +12,8 @@ import java.util.List;
 @RequestMapping("/api/ventas")
 public class VentaController {
 
-    private final VentaService ventaService;
-
-    public VentaController(VentaService ventaService) {
-        this.ventaService = ventaService;
-    }
+    @Autowired
+    private VentaService ventaService;
 
     @GetMapping
     public List<Venta> listarVentas() {
@@ -30,7 +27,7 @@ public class VentaController {
     }
 
     @PostMapping
-    public ResponseEntity<Venta> guardarVenta(@RequestBody Venta venta) {
-        return ResponseEntity.status(HttpStatus.CREATED).body(ventaService.save(venta));
+    public Venta guardarVenta(@RequestBody Venta venta) {
+        return ventaService.save(venta);
     }
 }
