@@ -15,9 +15,7 @@ public class UsuarioServiceImpl implements UsuarioService {
     private final UsuarioRepository usuarioRepository;
     private final PasswordEncoder passwordEncoder;
 
-    public UsuarioServiceImpl(
-            UsuarioRepository usuarioRepository,
-            PasswordEncoder passwordEncoder) {
+    public UsuarioServiceImpl(UsuarioRepository usuarioRepository, PasswordEncoder passwordEncoder) {
         this.usuarioRepository = usuarioRepository;
         this.passwordEncoder = passwordEncoder;
     }
@@ -39,12 +37,9 @@ public class UsuarioServiceImpl implements UsuarioService {
 
     @Override
     public Usuario save(Usuario usuario) {
-        String password = usuario.getPassword();
-
-        if (password != null && !password.matches("^\\$2[aby]\\$\\d{2}\\$.*")) {
-            usuario.setPassword(passwordEncoder.encode(password));
+        if (usuario.getPassword() != null && !usuario.getPassword().matches("^\\$2[aby]\\$\\d{2}\\$.*")) {
+            usuario.setPassword(passwordEncoder.encode(usuario.getPassword()));
         }
-
         return usuarioRepository.save(usuario);
     }
 

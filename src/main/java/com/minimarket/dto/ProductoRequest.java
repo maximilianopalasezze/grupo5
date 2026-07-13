@@ -1,30 +1,27 @@
 package com.minimarket.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotBlank;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
-import jakarta.validation.constraints.PositiveOrZero;
 
-@Schema(name = "ProductoRequest", description = "Datos requeridos para crear o actualizar un producto")
-public record ProductoRequest(
-        @NotBlank(message = "El nombre del producto es obligatorio")
-        @Schema(description = "Nombre comercial del producto", example = "Agua mineral 1.5 L", requiredMode = Schema.RequiredMode.REQUIRED)
-        String nombre,
+@Schema(description = "Datos requeridos para crear o actualizar un producto")
+public class ProductoRequest {
+    @Schema(description = "Nombre comercial del producto", example = "Agua mineral 1.5 L", requiredMode = Schema.RequiredMode.REQUIRED)
+    private String nombre;
 
-        @NotNull(message = "El precio es obligatorio")
-        @Positive(message = "El precio debe ser mayor que cero")
-        @Schema(description = "Precio de venta en pesos chilenos", example = "1290.0", requiredMode = Schema.RequiredMode.REQUIRED)
-        Double precio,
+    @Schema(description = "Precio unitario del producto", example = "1290", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Double precio;
 
-        @NotNull(message = "El stock es obligatorio")
-        @PositiveOrZero(message = "El stock no puede ser negativo")
-        @Schema(description = "Unidades disponibles en inventario", example = "35", requiredMode = Schema.RequiredMode.REQUIRED)
-        Integer stock,
+    @Schema(description = "Unidades disponibles en inventario", example = "35", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Integer stock;
 
-        @NotNull(message = "La categoría es obligatoria")
-        @Positive(message = "El identificador de categoría debe ser positivo")
-        @Schema(description = "Identificador de una categoría existente", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        Long categoriaId
-) {
+    @Schema(description = "Identificador de la categoria asociada", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Long categoriaId;
+
+    public String getNombre() { return nombre; }
+    public void setNombre(String nombre) { this.nombre = nombre; }
+    public Double getPrecio() { return precio; }
+    public void setPrecio(Double precio) { this.precio = precio; }
+    public Integer getStock() { return stock; }
+    public void setStock(Integer stock) { this.stock = stock; }
+    public Long getCategoriaId() { return categoriaId; }
+    public void setCategoriaId(Long categoriaId) { this.categoriaId = categoriaId; }
 }

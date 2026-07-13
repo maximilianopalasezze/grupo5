@@ -1,15 +1,15 @@
-# Evidencias de documentación OpenAPI
+# Evidencias Semana 8
 
-Después de ejecutar el proyecto localmente, guardar aquí el archivo real exportado desde:
+En esta carpeta se debe guardar el archivo exportado desde:
 
 ```text
 http://localhost:8080/v3/api-docs
 ```
 
-Nombre recomendado:
+Nombre sugerido:
 
 ```text
-openapi-minimarket-plus.json
+openapi-minimarket-plus-s8.json
 ```
 
-No se incluye una copia de ejemplo para evitar confundirla con la exportación real generada por la aplicación durante la validación.
+Este archivo se importa en Postman para validar la consistencia del contrato OpenAPI con los endpoints implementados y sus enlaces HATEOAS.

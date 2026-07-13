@@ -1,16 +1,14 @@
 package com.minimarket.controller;
 
-import com.minimarket.dto.ApiError;
-import com.minimarket.dto.CategoriaResumenDto;
-import com.minimarket.dto.ProductoRequest;
-import com.minimarket.dto.ProductoResponse;
+import com.minimarket.dto.*;
 import com.minimarket.entity.Categoria;
 import com.minimarket.entity.Producto;
-import com.minimarket.service.CategoriaService;
+import com.minimarket.exception.BadRequestException;
+import com.minimarket.exception.ResourceNotFoundException;
+import com.minimarket.repository.CategoriaRepository;
 import com.minimarket.service.ProductoService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -18,187 +16,153 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.EntityModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
+
 @RestController
 @RequestMapping("/api/productos")
-@Tag(name = "Productos", description = "Operaciones CRUD para administrar el catálogo de productos del minimarket")
+@Tag(name = "Productos", description = "Gestion del catalogo de productos del minimarket con enlaces HATEOAS")
 @SecurityRequirement(name = "basicAuth")
 public class ProductoController {
 
-    private final ProductoService productoService;
-    private final CategoriaService categoriaService;
+    @Autowired
+    private ProductoService productoService;
 
-    public ProductoController(ProductoService productoService, CategoriaService categoriaService) {
-        this.productoService = productoService;
-        this.categoriaService = categoriaService;
-    }
+    @Autowired
+    private CategoriaRepository categoriaRepository;
 
-    @Operation(
-            summary = "Listar productos",
-            description = "Obtiene todos los productos registrados, incluyendo un resumen de la categoría asociada."
-    )
-    @ApiResponses({
-            @ApiResponse(
-                    responseCode = "200",
-                    description = "Productos obtenidos correctamente",
-                    content = @Content(mediaType = "application/json",
-                            array = @ArraySchema(schema = @Schema(implementation = ProductoResponse.class)))
-            ),
-            @ApiResponse(
-                    responseCode = "401",
-                    description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))
-            )
-    })
     @GetMapping
-    public List<ProductoResponse> listarProductos() {
-        return productoService.findAll().stream()
-                .map(this::toResponse)
+    @Operation(summary = "Listar productos", description = "Obtiene todos los productos registrados y agrega enlaces HATEOAS para navegar al detalle de cada recurso.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Productos obtenidos correctamente")
+    })
+    public CollectionModel<EntityModel<ProductoResponse>> listarProductos() {
+        List<EntityModel<ProductoResponse>> productos = productoService.findAll().stream()
+                .map(this::toProductoModel)
                 .toList();
+        return CollectionModel.of(productos,
+                linkTo(methodOn(ProductoController.class).listarProductos()).withSelfRel());
     }
 
-    @Operation(
-            summary = "Obtener producto por identificador",
-            description = "Consulta un producto específico mediante su identificador único."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Producto encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductoResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Producto no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class),
-                            examples = @ExampleObject(value = "{\"status\":404,\"error\":\"Not Found\",\"message\":\"No existe un producto con id 99\",\"path\":\"/api/productos/99\"}")))
-    })
     @GetMapping("/{id}")
-    public ProductoResponse obtenerProductoPorId(
-            @Parameter(description = "Identificador único del producto", required = true, example = "1")
-            @PathVariable Long id) {
-        return toResponse(obtenerProducto(id));
+    @Operation(summary = "Obtener producto por identificador", description = "Consulta un producto especifico mediante su identificador unico.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Producto encontrado"),
+            @ApiResponse(responseCode = "404", description = "Producto no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public EntityModel<ProductoResponse> obtenerProductoPorId(
+            @Parameter(description = "Identificador unico del producto", example = "1") @PathVariable Long id) {
+        Producto producto = buscarProducto(id);
+        return toProductoModel(producto);
     }
 
-    @Operation(
-            summary = "Crear producto",
-            description = "Registra un producto nuevo. El valor categoriaId debe corresponder a una categoría existente."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Producto creado correctamente",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Categoría no encontrada",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
     @PostMapping
-    public ResponseEntity<ProductoResponse> guardarProducto(
+    @Operation(summary = "Crear producto", description = "Registra un producto nuevo y retorna su representacion con enlaces HATEOAS.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Producto creado correctamente"),
+            @ApiResponse(responseCode = "400", description = "Datos de entrada invalidos", content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "404", description = "Categoria no encontrada", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public ResponseEntity<EntityModel<ProductoResponse>> guardarProducto(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
+                    description = "Informacion del producto que se desea registrar",
                     required = true,
-                    description = "Información del producto que se desea registrar",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductoRequest.class),
-                            examples = @ExampleObject(value = "{\"nombre\":\"Agua mineral 1.5 L\",\"precio\":1290.0,\"stock\":35,\"categoriaId\":1}"))
-            )
-            @Valid @org.springframework.web.bind.annotation.RequestBody ProductoRequest request) {
-
+                    content = @Content(schema = @Schema(implementation = ProductoRequest.class), examples = @ExampleObject(value = "{\"nombre\":\"Agua mineral 1.5 L\",\"precio\":1290,\"stock\":35,\"categoriaId\":1}")))
+            @RequestBody ProductoRequest request) {
+        validarProductoRequest(request);
         Producto producto = new Producto();
-        aplicarDatos(request, producto);
+        aplicarProductoRequest(producto, request);
         Producto guardado = productoService.save(producto);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(guardado));
+        return ResponseEntity.status(HttpStatus.CREATED).body(toProductoModel(guardado));
     }
 
-    @Operation(
-            summary = "Actualizar producto",
-            description = "Modifica los datos de un producto existente mediante su identificador."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Producto actualizado correctamente",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Producto o categoría no encontrada",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
     @PutMapping("/{id}")
-    public ProductoResponse actualizarProducto(
-            @Parameter(description = "Identificador único del producto", required = true, example = "1")
-            @PathVariable Long id,
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    required = true,
-                    description = "Datos actualizados del producto",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ProductoRequest.class),
-                            examples = @ExampleObject(value = "{\"nombre\":\"Agua mineral sin gas 1.5 L\",\"precio\":1390.0,\"stock\":40,\"categoriaId\":1}"))
-            )
-            @Valid @org.springframework.web.bind.annotation.RequestBody ProductoRequest request) {
-
-        Producto producto = obtenerProducto(id);
-        aplicarDatos(request, producto);
-        return toResponse(productoService.save(producto));
+    @Operation(summary = "Actualizar producto", description = "Modifica los datos de un producto existente y conserva enlaces HATEOAS para navegacion.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Producto actualizado correctamente"),
+            @ApiResponse(responseCode = "400", description = "Datos de entrada invalidos", content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "404", description = "Producto o categoria no encontrada", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public EntityModel<ProductoResponse> actualizarProducto(
+            @Parameter(description = "Identificador unico del producto", example = "1") @PathVariable Long id,
+            @RequestBody ProductoRequest request) {
+        validarProductoRequest(request);
+        Producto producto = buscarProducto(id);
+        aplicarProductoRequest(producto, request);
+        Producto actualizado = productoService.save(producto);
+        return toProductoModel(actualizado);
     }
 
-    @Operation(
-            summary = "Eliminar producto",
-            description = "Elimina un producto existente. La respuesta exitosa no incluye cuerpo."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Producto eliminado correctamente"),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Producto no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
     @DeleteMapping("/{id}")
+    @Operation(summary = "Eliminar producto", description = "Elimina un producto existente. La respuesta exitosa no incluye cuerpo.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Producto eliminado correctamente"),
+            @ApiResponse(responseCode = "404", description = "Producto no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
     public ResponseEntity<Void> eliminarProducto(
-            @Parameter(description = "Identificador único del producto", required = true, example = "1")
-            @PathVariable Long id) {
-        productoService.deleteById(obtenerProducto(id).getId());
+            @Parameter(description = "Identificador unico del producto", example = "1") @PathVariable Long id) {
+        Producto producto = buscarProducto(id);
+        productoService.deleteById(producto.getId());
         return ResponseEntity.noContent().build();
     }
 
-    private Producto obtenerProducto(Long id) {
+    private Producto buscarProducto(Long id) {
         Producto producto = productoService.findById(id);
         if (producto == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "No existe un producto con id " + id);
+            throw new ResourceNotFoundException("No existe un producto con id " + id);
         }
         return producto;
     }
 
-    private void aplicarDatos(ProductoRequest request, Producto producto) {
-        Categoria categoria = categoriaService.findById(request.categoriaId());
-        if (categoria == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "No existe una categoría con id " + request.categoriaId());
+    private void validarProductoRequest(ProductoRequest request) {
+        if (request.getNombre() == null || request.getNombre().isBlank()) {
+            throw new BadRequestException("El nombre del producto es obligatorio");
         }
-        producto.setNombre(request.nombre());
-        producto.setPrecio(request.precio());
-        producto.setStock(request.stock());
+        if (request.getPrecio() == null || request.getPrecio() <= 0) {
+            throw new BadRequestException("El precio debe ser mayor que cero");
+        }
+        if (request.getStock() == null || request.getStock() < 0) {
+            throw new BadRequestException("El stock no puede ser negativo");
+        }
+        if (request.getCategoriaId() == null) {
+            throw new BadRequestException("La categoria es obligatoria");
+        }
+    }
+
+    private void aplicarProductoRequest(Producto producto, ProductoRequest request) {
+        Categoria categoria = categoriaRepository.findById(request.getCategoriaId())
+                .orElseThrow(() -> new ResourceNotFoundException("No existe una categoria con id " + request.getCategoriaId()));
+        producto.setNombre(request.getNombre());
+        producto.setPrecio(request.getPrecio());
+        producto.setStock(request.getStock());
         producto.setCategoria(categoria);
     }
 
-    private ProductoResponse toResponse(Producto producto) {
-        Categoria categoria = producto.getCategoria();
-        CategoriaResumenDto categoriaDto = new CategoriaResumenDto(categoria.getId(), categoria.getNombre());
-        return new ProductoResponse(
-                producto.getId(),
-                producto.getNombre(),
-                producto.getPrecio(),
-                producto.getStock(),
-                categoriaDto
-        );
+    private EntityModel<ProductoResponse> toProductoModel(Producto producto) {
+        ProductoResponse response = toProductoResponse(producto);
+        return EntityModel.of(response,
+                linkTo(methodOn(ProductoController.class).obtenerProductoPorId(producto.getId())).withSelfRel(),
+                linkTo(methodOn(ProductoController.class).listarProductos()).withRel("productos"),
+                linkTo(methodOn(CategoriaController.class).obtenerCategoriaPorId(producto.getCategoria().getId())).withRel("categoria"),
+                linkTo(methodOn(InventarioController.class).listarMovimientosDeInventario()).withRel("inventario"));
+    }
+
+    private ProductoResponse toProductoResponse(Producto producto) {
+        ProductoResponse response = new ProductoResponse();
+        response.setId(producto.getId());
+        response.setNombre(producto.getNombre());
+        response.setPrecio(producto.getPrecio());
+        response.setStock(producto.getStock());
+        response.setCategoria(new CategoriaResumenDto(producto.getCategoria().getId(), producto.getCategoria().getNombre()));
+        return response;
     }
 }

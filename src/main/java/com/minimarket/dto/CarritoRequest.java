@@ -1,24 +1,22 @@
 package com.minimarket.dto;
 
 import io.swagger.v3.oas.annotations.media.Schema;
-import jakarta.validation.constraints.NotNull;
-import jakarta.validation.constraints.Positive;
 
-@Schema(name = "CarritoRequest", description = "Datos requeridos para agregar o modificar un ítem en el carrito")
-public record CarritoRequest(
-        @NotNull(message = "El usuario es obligatorio")
-        @Positive(message = "El identificador de usuario debe ser positivo")
-        @Schema(description = "Identificador de un usuario existente", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        Long usuarioId,
+@Schema(description = "Datos para agregar o actualizar un producto en el carrito")
+public class CarritoRequest {
+    @Schema(description = "Identificador del usuario propietario del carrito", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Long usuarioId;
 
-        @NotNull(message = "El producto es obligatorio")
-        @Positive(message = "El identificador de producto debe ser positivo")
-        @Schema(description = "Identificador de un producto existente", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
-        Long productoId,
+    @Schema(description = "Identificador del producto agregado al carrito", example = "1", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Long productoId;
 
-        @NotNull(message = "La cantidad es obligatoria")
-        @Positive(message = "La cantidad debe ser mayor que cero")
-        @Schema(description = "Número de unidades solicitadas", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
-        Integer cantidad
-) {
+    @Schema(description = "Cantidad de unidades solicitadas", example = "2", requiredMode = Schema.RequiredMode.REQUIRED)
+    private Integer cantidad;
+
+    public Long getUsuarioId() { return usuarioId; }
+    public void setUsuarioId(Long usuarioId) { this.usuarioId = usuarioId; }
+    public Long getProductoId() { return productoId; }
+    public void setProductoId(Long productoId) { this.productoId = productoId; }
+    public Integer getCantidad() { return cantidad; }
+    public void setCantidad(Integer cantidad) { this.cantidad = cantidad; }
 }

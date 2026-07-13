@@ -1,19 +1,16 @@
 package com.minimarket.controller;
 
-import com.minimarket.dto.ApiError;
-import com.minimarket.dto.CarritoRequest;
-import com.minimarket.dto.CarritoResponse;
-import com.minimarket.dto.ProductoResumenDto;
-import com.minimarket.dto.UsuarioResumenDto;
+import com.minimarket.dto.*;
 import com.minimarket.entity.Carrito;
 import com.minimarket.entity.Producto;
 import com.minimarket.entity.Usuario;
+import com.minimarket.exception.BadRequestException;
+import com.minimarket.exception.ResourceNotFoundException;
+import com.minimarket.repository.ProductoRepository;
+import com.minimarket.repository.UsuarioRepository;
 import com.minimarket.service.CarritoService;
-import com.minimarket.service.ProductoService;
-import com.minimarket.service.UsuarioService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.media.ExampleObject;
 import io.swagger.v3.oas.annotations.media.Schema;
@@ -21,188 +18,156 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.validation.Valid;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.hateoas.CollectionModel;
+import org.springframework.hateoas.EntityModel;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
-import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RestController;
-import org.springframework.web.server.ResponseStatusException;
+import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.linkTo;
+import static org.springframework.hateoas.server.mvc.WebMvcLinkBuilder.methodOn;
 
 @RestController
 @RequestMapping("/api/carrito")
-@Tag(name = "Carrito", description = "Operaciones CRUD para administrar productos agregados al carrito de compra")
+@Tag(name = "Carrito", description = "Operaciones para gestionar productos agregados al carrito con enlaces HATEOAS")
 @SecurityRequirement(name = "basicAuth")
 public class CarritoController {
 
-    private final CarritoService carritoService;
-    private final UsuarioService usuarioService;
-    private final ProductoService productoService;
+    @Autowired
+    private CarritoService carritoService;
 
-    public CarritoController(CarritoService carritoService, UsuarioService usuarioService, ProductoService productoService) {
-        this.carritoService = carritoService;
-        this.usuarioService = usuarioService;
-        this.productoService = productoService;
-    }
+    @Autowired
+    private UsuarioRepository usuarioRepository;
 
-    @Operation(
-            summary = "Listar ítems de carrito",
-            description = "Obtiene todos los productos que han sido agregados a los carritos registrados."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Ítems de carrito obtenidos correctamente",
-                    content = @Content(mediaType = "application/json",
-                            array = @ArraySchema(schema = @Schema(implementation = CarritoResponse.class)))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
+    @Autowired
+    private ProductoRepository productoRepository;
+
     @GetMapping
-    public List<CarritoResponse> listarCarrito() {
-        return carritoService.findAll().stream()
-                .map(this::toResponse)
+    @Operation(summary = "Listar items del carrito", description = "Obtiene todos los items del carrito e incorpora enlaces de navegacion hacia usuario y producto relacionados.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Items del carrito obtenidos correctamente")
+    })
+    public CollectionModel<EntityModel<CarritoResponse>> listarCarrito() {
+        List<EntityModel<CarritoResponse>> items = carritoService.findAll().stream()
+                .map(this::toCarritoModel)
                 .toList();
+        return CollectionModel.of(items,
+                linkTo(methodOn(CarritoController.class).listarCarrito()).withSelfRel());
     }
 
-    @Operation(
-            summary = "Obtener ítem de carrito por identificador",
-            description = "Consulta un ítem de carrito específico mediante su identificador único."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Ítem de carrito encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = CarritoResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Ítem de carrito no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class),
-                            examples = @ExampleObject(value = "{\"status\":404,\"error\":\"Not Found\",\"message\":\"No existe un ítem de carrito con id 99\",\"path\":\"/api/carrito/99\"}")))
-    })
     @GetMapping("/{id}")
-    public CarritoResponse obtenerCarritoPorId(
-            @Parameter(description = "Identificador único del ítem de carrito", required = true, example = "1")
-            @PathVariable Long id) {
-        return toResponse(obtenerCarrito(id));
+    @Operation(summary = "Obtener item de carrito por identificador", description = "Consulta un item de carrito especifico mediante su identificador unico.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Item de carrito encontrado"),
+            @ApiResponse(responseCode = "404", description = "Item de carrito no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public EntityModel<CarritoResponse> obtenerCarritoPorId(
+            @Parameter(description = "Identificador unico del item de carrito", example = "1") @PathVariable Long id) {
+        return toCarritoModel(buscarCarrito(id));
     }
 
-    @Operation(
-            summary = "Agregar producto al carrito",
-            description = "Registra un ítem de carrito utilizando identificadores existentes de usuario y producto."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "201", description = "Producto agregado al carrito correctamente",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = CarritoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Usuario o producto no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
     @PostMapping
-    public ResponseEntity<CarritoResponse> agregarProductoAlCarrito(
+    @Operation(summary = "Agregar producto al carrito", description = "Registra un producto en el carrito de un usuario y retorna enlaces HATEOAS para continuar la navegacion.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "201", description = "Producto agregado al carrito correctamente"),
+            @ApiResponse(responseCode = "400", description = "Datos de entrada invalidos", content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "404", description = "Usuario o producto no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
+    public ResponseEntity<EntityModel<CarritoResponse>> agregarProductoAlCarrito(
             @io.swagger.v3.oas.annotations.parameters.RequestBody(
-                    required = true,
                     description = "Usuario, producto y cantidad que se desea agregar al carrito",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = CarritoRequest.class),
-                            examples = @ExampleObject(value = "{\"usuarioId\":1,\"productoId\":1,\"cantidad\":2}"))
-            )
-            @Valid @org.springframework.web.bind.annotation.RequestBody CarritoRequest request) {
-
-        Carrito carrito = new Carrito();
-        aplicarDatos(request, carrito);
-        Carrito guardado = carritoService.save(carrito);
-        return ResponseEntity.status(HttpStatus.CREATED).body(toResponse(guardado));
-    }
-
-    @Operation(
-            summary = "Actualizar ítem de carrito",
-            description = "Modifica el usuario, producto o cantidad de un ítem de carrito existente."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Ítem de carrito actualizado correctamente",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = CarritoResponse.class))),
-            @ApiResponse(responseCode = "400", description = "Datos de entrada inválidos",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Ítem, usuario o producto no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
-    })
-    @PutMapping("/{id}")
-    public CarritoResponse actualizarCarrito(
-            @Parameter(description = "Identificador único del ítem de carrito", required = true, example = "1")
-            @PathVariable Long id,
-            @io.swagger.v3.oas.annotations.parameters.RequestBody(
                     required = true,
-                    description = "Datos actualizados del ítem de carrito",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = CarritoRequest.class),
-                            examples = @ExampleObject(value = "{\"usuarioId\":1,\"productoId\":1,\"cantidad\":3}"))
-            )
-            @Valid @org.springframework.web.bind.annotation.RequestBody CarritoRequest request) {
-
-        Carrito carrito = obtenerCarrito(id);
-        aplicarDatos(request, carrito);
-        return toResponse(carritoService.save(carrito));
+                    content = @Content(schema = @Schema(implementation = CarritoRequest.class), examples = @ExampleObject(value = "{\"usuarioId\":1,\"productoId\":1,\"cantidad\":2}")))
+            @RequestBody CarritoRequest request) {
+        validarCarritoRequest(request);
+        Carrito carrito = new Carrito();
+        aplicarCarritoRequest(carrito, request);
+        Carrito guardado = carritoService.save(carrito);
+        return ResponseEntity.status(HttpStatus.CREATED).body(toCarritoModel(guardado));
     }
 
-    @Operation(
-            summary = "Eliminar producto del carrito",
-            description = "Elimina un ítem de carrito existente. La respuesta exitosa no incluye cuerpo."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "204", description = "Ítem de carrito eliminado correctamente"),
-            @ApiResponse(responseCode = "401", description = "Autenticación requerida",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class))),
-            @ApiResponse(responseCode = "404", description = "Ítem de carrito no encontrado",
-                    content = @Content(mediaType = "application/json", schema = @Schema(implementation = ApiError.class)))
+    @PutMapping("/{id}")
+    @Operation(summary = "Actualizar item de carrito", description = "Actualiza usuario, producto o cantidad de un item existente del carrito.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "200", description = "Item de carrito actualizado correctamente"),
+            @ApiResponse(responseCode = "400", description = "Datos de entrada invalidos", content = @Content(schema = @Schema(implementation = ApiError.class))),
+            @ApiResponse(responseCode = "404", description = "Item, usuario o producto no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
     })
+    public EntityModel<CarritoResponse> actualizarCarrito(
+            @Parameter(description = "Identificador unico del item de carrito", example = "1") @PathVariable Long id,
+            @RequestBody CarritoRequest request) {
+        validarCarritoRequest(request);
+        Carrito carrito = buscarCarrito(id);
+        aplicarCarritoRequest(carrito, request);
+        Carrito actualizado = carritoService.save(carrito);
+        return toCarritoModel(actualizado);
+    }
+
     @DeleteMapping("/{id}")
+    @Operation(summary = "Eliminar producto del carrito", description = "Elimina un item de carrito existente. La respuesta exitosa no incluye cuerpo.")
+    @ApiResponses(value = {
+            @ApiResponse(responseCode = "204", description = "Item de carrito eliminado correctamente"),
+            @ApiResponse(responseCode = "404", description = "Item de carrito no encontrado", content = @Content(schema = @Schema(implementation = ApiError.class)))
+    })
     public ResponseEntity<Void> eliminarProductoDelCarrito(
-            @Parameter(description = "Identificador único del ítem de carrito", required = true, example = "1")
-            @PathVariable Long id) {
-        carritoService.deleteById(obtenerCarrito(id).getId());
+            @Parameter(description = "Identificador unico del item de carrito", example = "1") @PathVariable Long id) {
+        Carrito carrito = buscarCarrito(id);
+        carritoService.deleteById(carrito.getId());
         return ResponseEntity.noContent().build();
     }
 
-    private Carrito obtenerCarrito(Long id) {
+    private Carrito buscarCarrito(Long id) {
         Carrito carrito = carritoService.findById(id);
         if (carrito == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "No existe un ítem de carrito con id " + id);
+            throw new ResourceNotFoundException("No existe un item de carrito con id " + id);
         }
         return carrito;
     }
 
-    private void aplicarDatos(CarritoRequest request, Carrito carrito) {
-        Usuario usuario = usuarioService.findById(request.usuarioId())
-                .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND,
-                        "No existe un usuario con id " + request.usuarioId()));
-
-        Producto producto = productoService.findById(request.productoId());
-        if (producto == null) {
-            throw new ResponseStatusException(HttpStatus.NOT_FOUND,
-                    "No existe un producto con id " + request.productoId());
+    private void validarCarritoRequest(CarritoRequest request) {
+        if (request.getUsuarioId() == null) {
+            throw new BadRequestException("El usuario es obligatorio");
         }
-
-        carrito.setUsuario(usuario);
-        carrito.setProducto(producto);
-        carrito.setCantidad(request.cantidad());
+        if (request.getProductoId() == null) {
+            throw new BadRequestException("El producto es obligatorio");
+        }
+        if (request.getCantidad() == null || request.getCantidad() <= 0) {
+            throw new BadRequestException("La cantidad debe ser mayor que cero");
+        }
     }
 
-    private CarritoResponse toResponse(Carrito carrito) {
-        Usuario usuario = carrito.getUsuario();
-        Producto producto = carrito.getProducto();
+    private void aplicarCarritoRequest(Carrito carrito, CarritoRequest request) {
+        Usuario usuario = usuarioRepository.findById(request.getUsuarioId())
+                .orElseThrow(() -> new ResourceNotFoundException("No existe un usuario con id " + request.getUsuarioId()));
+        Producto producto = productoRepository.findById(request.getProductoId())
+                .orElseThrow(() -> new ResourceNotFoundException("No existe un producto con id " + request.getProductoId()));
+        carrito.setUsuario(usuario);
+        carrito.setProducto(producto);
+        carrito.setCantidad(request.getCantidad());
+    }
 
-        return new CarritoResponse(
-                carrito.getId(),
-                new UsuarioResumenDto(usuario.getId(), usuario.getUsername()),
-                new ProductoResumenDto(producto.getId(), producto.getNombre(), producto.getPrecio()),
-                carrito.getCantidad()
-        );
+    private EntityModel<CarritoResponse> toCarritoModel(Carrito carrito) {
+        CarritoResponse response = toCarritoResponse(carrito);
+        return EntityModel.of(response,
+                linkTo(methodOn(CarritoController.class).obtenerCarritoPorId(carrito.getId())).withSelfRel(),
+                linkTo(methodOn(CarritoController.class).listarCarrito()).withRel("carrito"),
+                linkTo(methodOn(UsuarioController.class).obtenerUsuarioPorId(carrito.getUsuario().getId())).withRel("usuario"),
+                linkTo(methodOn(ProductoController.class).obtenerProductoPorId(carrito.getProducto().getId())).withRel("producto"));
+    }
+
+    private CarritoResponse toCarritoResponse(Carrito carrito) {
+        CarritoResponse response = new CarritoResponse();
+        response.setId(carrito.getId());
+        response.setCantidad(carrito.getCantidad());
+        Set<String> roles = carrito.getUsuario().getRoles() == null ? Set.of() : carrito.getUsuario().getRoles().stream()
+                .map(rol -> rol.getNombre()).collect(Collectors.toSet());
+        response.setUsuario(new UsuarioResumenDto(carrito.getUsuario().getId(), carrito.getUsuario().getUsername(), roles));
+        response.setProducto(new ProductoResumenDto(carrito.getProducto().getId(), carrito.getProducto().getNombre(), carrito.getProducto().getPrecio()));
+        return response;
     }
 }

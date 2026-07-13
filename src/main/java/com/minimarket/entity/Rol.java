@@ -1,6 +1,5 @@
 package com.minimarket.entity;
 
-import com.fasterxml.jackson.annotation.JsonIgnore;
 import jakarta.persistence.*;
 import java.util.Set;
 
@@ -13,7 +12,6 @@ public class Rol {
     @Column(nullable = false, unique = true)
     private String nombre;
 
-    @JsonIgnore
     @ManyToMany(mappedBy = "roles")
     private Set<Usuario> usuarios;
 
@@ -22,6 +20,12 @@ public class Rol {
 
     public Rol(String nombre) {
         this.nombre = nombre;
+    }
+
+    public Rol(Long id, String nombre, Set<Usuario> usuarios) {
+        this.id = id;
+        this.nombre = nombre;
+        this.usuarios = usuarios;
     }
 
     // Getters y Setters
