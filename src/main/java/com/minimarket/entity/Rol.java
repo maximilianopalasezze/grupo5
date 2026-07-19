@@ -1,55 +1,23 @@
 package com.minimarket.entity;
 
+import com.minimarket.entity.enums.RolNombre;
 import jakarta.persistence.*;
-import java.util.Set;
+import lombok.*;
 
 @Entity
+@Table(name = "roles")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Rol {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false, unique = true)
-    private String nombre;
-
-    @ManyToMany(mappedBy = "roles")
-    private Set<Usuario> usuarios;
-
-    public Rol() {
-    }
-
-    public Rol(String nombre) {
-        this.nombre = nombre;
-    }
-
-    public Rol(Long id, String nombre, Set<Usuario> usuarios) {
-        this.id = id;
-        this.nombre = nombre;
-        this.usuarios = usuarios;
-    }
-
-    // Getters y Setters
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getNombre() {
-        return nombre;
-    }
-
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
-    }
-
-    public Set<Usuario> getUsuarios() {
-        return usuarios;
-    }
-
-    public void setUsuarios(Set<Usuario> usuarios) {
-        this.usuarios = usuarios;
-    }
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, unique = true, length = 30)
+    private RolNombre nombre;
 }

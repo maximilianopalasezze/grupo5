@@ -1,64 +1,57 @@
 package com.minimarket.entity;
 
 import jakarta.persistence.*;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.math.RoundingMode;
 
 @Entity
+@Table(name = "productos")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Producto {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @Column(nullable = false)
+    @Column(nullable = false, length = 120)
     private String nombre;
 
-    @Column(nullable = false)
-    private Double precio;
+    @Column(length = 500)
+    private String descripcion;
 
-    @Column(nullable = false)
-    private Integer stock;
+    @Column(nullable = false, precision = 12, scale = 2)
+    private BigDecimal precio;
 
-    @ManyToOne
+    @Builder.Default
+    @Column(nullable = false, precision = 5, scale = 2)
+    private BigDecimal porcentajeDescuento = BigDecimal.ZERO;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private Integer stock = 0;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private Integer stockMinimo = 5;
+
+    @Builder.Default
+    @Column(nullable = false)
+    private Boolean activo = true;
+
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "categoria_id", nullable = false)
     private Categoria categoria;
 
-    // Getters y Setters
-    public Long getId() {
-        return id;
-    }
-
-    public void setId(Long id) {
-        this.id = id;
-    }
-
-    public String getNombre() {
-        return nombre;
-    }
-
-    public void setNombre(String nombre) {
-        this.nombre = nombre;
-    }
-
-    public Double getPrecio() {
-        return precio;
-    }
-
-    public void setPrecio(Double precio) {
-        this.precio = precio;
-    }
-
-    public Integer getStock() {
-        return stock;
-    }
-
-    public void setStock(Integer stock) {
-        this.stock = stock;
-    }
-
-    public Categoria getCategoria() {
-        return categoria;
-    }
-
-    public void setCategoria(Categoria categoria) {
-        this.categoria = categoria;
+    @Transient
+    public BigDecimal getPrecioFinal() {
+        BigDecimal descuento = porcentajeDescuento == null ? BigDecimal.ZERO : porcentajeDescuento;
+        BigDecimal factor = BigDecimal.ONE.subtract(descuento.divide(new BigDecimal("100"), 4, RoundingMode.HALF_UP));
+        return precio.multiply(factor).setScale(2, RoundingMode.HALF_UP);
     }
 }

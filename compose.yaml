@@ -1,0 +1,13 @@
+services:
+  minimarket-api:
+    build: .
+    ports:
+      - "8080:8080"
+    environment:
+      JWT_SECRET: "VGhpcy1pcy1hLTMya2V5LWZvci1taW5pbWFya2V0LXBsdXM="
+      DEMO_DATA_ENABLED: "true"
+    volumes:
+      - minimarket_data:/app/data
+
+volumes:
+  minimarket_data:

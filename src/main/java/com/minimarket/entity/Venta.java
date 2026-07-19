@@ -1,55 +1,55 @@
 package com.minimarket.entity;
 
+import com.minimarket.entity.enums.EstadoVenta;
+import com.minimarket.entity.enums.TipoEntrega;
 import jakarta.persistence.*;
-import java.util.Date;
+import lombok.*;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
 import java.util.List;
 
 @Entity
+@Table(name = "ventas")
+@Getter
+@Setter
+@NoArgsConstructor
+@AllArgsConstructor
+@Builder
 public class Venta {
+
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private Long id;
 
-    @ManyToOne
+    @ManyToOne(fetch = FetchType.LAZY, optional = false)
     @JoinColumn(name = "usuario_id", nullable = false)
     private Usuario usuario;
 
     @Column(nullable = false)
-    private Date fecha;
+    private LocalDateTime fecha;
 
-    @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL)
-    private List<DetalleVenta> detalles;
+    @Column(nullable = false, precision = 14, scale = 2)
+    private BigDecimal total;
 
-    // Getters y Setters
-    public Long getId() {
-        return id;
-    }
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private EstadoVenta estado;
 
-    public void setId(Long id) {
-        this.id = id;
-    }
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 30)
+    private TipoEntrega tipoEntrega;
 
-    public Usuario getUsuario() {
-        return usuario;
-    }
+    @Column(length = 250)
+    private String direccionEntrega;
 
-    public void setUsuario(Usuario usuario) {
-        this.usuario = usuario;
-    }
+    @Builder.Default
+    @OneToMany(mappedBy = "venta", cascade = CascadeType.ALL, orphanRemoval = true)
+    private List<DetalleVenta> detalles = new ArrayList<>();
 
-    public Date getFecha() {
-        return fecha;
-    }
-
-    public void setFecha(Date fecha) {
-        this.fecha = fecha;
-    }
-
-    public List<DetalleVenta> getDetalles() {
-        return detalles;
-    }
-
-    public void setDetalles(List<DetalleVenta> detalles) {
-        this.detalles = detalles;
+    public void agregarDetalle(DetalleVenta detalle) {
+        detalles.add(detalle);
+        detalle.setVenta(this);
     }
 }
